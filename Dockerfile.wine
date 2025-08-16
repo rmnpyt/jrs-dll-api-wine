@@ -1,0 +1,76 @@
+# ========= Base: Debian + Linux Python + Wine =========
+FROM python:3.11-slim AS base
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN set -eux; \
+    dpkg --add-architecture i386; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      wine \
+      wine32:i386 \
+      xvfb \
+      xauth \
+      cabextract \
+      unzip \
+      wget \
+      ca-certificates \
+      procps \
+      tini; \
+    rm -rf /var/lib/apt/lists/*
+
+# Unprivileged user
+RUN useradd -m -u 1000 app
+USER app
+WORKDIR /app
+
+# Wine (32-bit) home
+ENV WINEARCH=win32 \
+    WINEPREFIX=/home/app/.wine \
+    WINEDEBUG=-all
+
+# Initialize Wine prefix
+RUN wineboot --init && sleep 5
+
+# ========= Install Windows Python 3.11 (32-bit) under Wine =========
+ARG PYVER=3.11.9
+ARG PYDIR=C:\\Python311
+RUN set -eux; \
+    wget -O /tmp/python-installer.exe "https://www.python.org/ftp/python/${PYVER}/python-${PYVER}.exe"; \
+    Xvfb :99 -screen 0 1024x768x24 -ac +extension GLX +render -noreset & \
+    XVFB_PID=$!; \
+    export DISPLAY=:99; \
+    wine start /wait /b Z:\\tmp\\python-installer.exe /quiet InstallAllUsers=1 PrependPath=1 TargetDir=${PYDIR} || true; \
+    rc=$?; echo "Windows Python installer exit code: ${rc}"; \
+    if [ "${rc}" -ne 0 ] && [ "${rc}" -ne 3010 ]; then \
+        echo "Windows Python install failed with ${rc}"; \
+        kill "${XVFB_PID}" || true; \
+        exit "${rc}"; \
+    fi; \
+    kill "${XVFB_PID}" || true; \
+    rm -f /tmp/python-installer.exe; \
+    wine "${PYDIR}\\python.exe" -V
+
+# ========= Install Windows-side deps (pure Python only) =========
+# NO [standard] extra to avoid building MSVC wheels
+RUN set -eux; \
+    wine "${PYDIR}\\python.exe" -m ensurepip; \
+    wine "${PYDIR}\\python.exe" -m pip install --upgrade pip; \
+    wine "${PYDIR}\\python.exe" -m pip install fastapi uvicorn pydantic-settings
+
+# ========= Copy app code (no DLL) =========
+COPY --chown=app:app app/ /app/app/
+
+# Start script copies a mounted DLL (if present) into Wine C:\dlls, then runs uvicorn in Windows Python
+COPY --chown=app:app start.sh /app/start.sh
+RUN chmod +x /app/start.sh
+
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 \
+  CMD wget -qO- http://127.0.0.1:8000/docs >/dev/null 2>&1 || exit 1
+
+ENTRYPOINT ["/usr/bin/tini","--"]
+CMD ["/app/start.sh"]

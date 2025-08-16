@@ -1,0 +1,15 @@
+services:
+  jrs:
+    build:
+      context: .
+      dockerfile: Dockerfile.wine
+    image: youruser/jrs-api-wine:latest
+    container_name: jrs
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    # Mount licensed DLL at runtime:
+    volumes:
+      - ../dll/JRS_32.dll:/app/app/JRS_32.dll:ro

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+env/
+venv/
+.vscode/
+.idea/
+.env
+app/*.dll
+vendor/*.dll
+*.exe
