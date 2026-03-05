@@ -1,15 +1,33 @@
 services:
   jrs:
-    build:
-      context: .
-      dockerfile: Dockerfile.wine
-    image: youruser/jrs-api-wine:latest
+    image: rmnpyt/jrs-api-wine:1.4
     container_name: jrs
-    restart: unless-stopped
     ports:
       - "8000:8000"
-    env_file:
-      - .env
-    # Mount licensed DLL at runtime:
+
+    # Mount your licensed DLL at runtime (kept out of the image)
     volumes:
-      - ../dll/JRS_32.dll:/app/app/JRS_32.dll:ro
+      # Ensure this file exists on the host: ./dll/JRS_32.dll
+      - ./dll/JRS_32.dll:/app/app/JRS_32.dll:ro
+      # Mount current start script over the one baked in the image (container runs /app/start.sh)
+      - ./start.sh:/app/start.sh:ro
+
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/docs"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    restart: unless-stopped
+
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

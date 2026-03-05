@@ -68,9 +68,12 @@ COPY --chown=app:app app/ /app/app/
 COPY --chown=app:app start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 
-EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=5 \
+# Healthcheck
+HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=5 \
   CMD wget -qO- http://127.0.0.1:8000/docs >/dev/null 2>&1 || exit 1
+
+EXPOSE 8000
+
 
 ENTRYPOINT ["/usr/bin/tini","--"]
 CMD ["/app/start.sh"]
